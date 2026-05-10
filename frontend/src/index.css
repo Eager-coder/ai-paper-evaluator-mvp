@@ -373,6 +373,15 @@ body {
   font-weight: 500;
 }
 
+.override-justification {
+  margin-top: 4px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--warning);
+  background: #fffaf0;
+  color: var(--gray-700);
+  border-radius: 4px;
+}
+
 /* Score bar */
 .score-bar {
   width: 100%;

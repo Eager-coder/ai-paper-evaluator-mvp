@@ -229,7 +229,12 @@ export default function SubmissionDetail() {
                   <ul style={{ marginTop: 6, paddingLeft: 16 }}>
                     {s.overrideHistory.map((entry) => (
                       <li key={entry.id}>
-                        {entry.previous_score} → {entry.new_score} by {entry.overridden_by_name} ({new Date(entry.created_at).toLocaleString()})
+                        <div>{entry.previous_score} {'->'} {entry.new_score} by {entry.overridden_by_name} ({new Date(entry.created_at).toLocaleString()})</div>
+                        {entry.justification && (
+                          <div className="override-justification">
+                            <strong>Justification:</strong> {entry.justification}
+                          </div>
+                        )}
                       </li>
                     ))}
                   </ul>
