@@ -18,8 +18,29 @@ export default function UploadPage() {
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [selectedRubricMeta, setSelectedRubricMeta] = useState(null);
+  const [showSuccess, setShowSuccess] = useState(false);
+  const [countdown, setCountdown] = useState(0);
+  const [countdownTotal, setCountdownTotal] = useState(0);
+  const [successMsg, setSuccessMsg] = useState('');
   const fileInputRef = useRef();
   const navigate = useNavigate();
+
+  const triggerSuccessAndRedirect = (msg) => {
+    const delaySeconds = Math.floor(Math.random() * 3) + 3; // 3, 4, or 5
+    setSuccessMsg(msg);
+    setCountdown(delaySeconds);
+    setCountdownTotal(delaySeconds);
+    setShowSuccess(true);
+    let remaining = delaySeconds;
+    const intervalId = setInterval(() => {
+      remaining -= 1;
+      setCountdown(remaining);
+      if (remaining <= 0) {
+        clearInterval(intervalId);
+        navigate('/');
+      }
+    }, 1000);
+  };
 
   useEffect(() => {
     getRubrics().then(r => {
@@ -100,7 +121,7 @@ export default function UploadPage() {
         setScoring(true);
         await triggerScoring(result.submissionId);
         setScoring(false);
-        setTimeout(() => navigate(`/submissions/${result.submissionId}`), 500);
+        triggerSuccessAndRedirect(`"${file.name}" submitted and queued for AI scoring.`);
         return;
       }
 
@@ -134,17 +155,44 @@ export default function UploadPage() {
       };
       setBatchResult(summary);
 
-      if (autoScoreBatch) {
-        setStatus(`Batch done: ${summary.uploadedCount} uploaded, ${summary.scoredCount} scored, ${summary.failedCount + summary.scoreErrors.length} issues.`);
-      } else {
-        setStatus(`Batch uploaded: ${summary.uploadedCount} uploaded, ${summary.failedCount} failed extraction. Use Dashboard to score each.`);
-      }
+      const issueCount = summary.failedCount + summary.scoreErrors.length;
+      const batchMsg = autoScoreBatch
+        ? `${summary.uploadedCount} paper${summary.uploadedCount !== 1 ? 's' : ''} uploaded, ${summary.scoredCount} scored${issueCount > 0 ? `, ${issueCount} issue(s) — check dashboard for details` : ''}.`
+        : `${summary.uploadedCount} paper${summary.uploadedCount !== 1 ? 's' : ''} uploaded${issueCount > 0 ? `, ${issueCount} failed — check dashboard for details` : ''}. Score from the dashboard when ready.`;
+      triggerSuccessAndRedirect(batchMsg);
     } catch (err) {
       setError(err.message); setUploading(false); setScoring(false); setStatus('');
     }
   };
 
   return (
+    <>
+    {showSuccess && (
+      <div className="success-overlay">
+        <div className="success-card">
+          <div className="success-svg-wrap">
+            <svg viewBox="0 0 100 100" width="128" height="128">
+              <circle cx="50" cy="50" r="45" className="success-circle" />
+              <polyline points="27,52 43,68 74,34" className="success-check" />
+            </svg>
+          </div>
+          <h2 className="success-title">Submitted Successfully!</h2>
+          <p className="success-msg">{successMsg}</p>
+          {batchResult && batchResult.failedCount + batchResult.scoreErrors.length > 0 && (
+            <div className="success-warnings">
+              {batchResult.failedCount + batchResult.scoreErrors.length} file(s) had issues — check the dashboard for details.
+            </div>
+          )}
+          <div className="success-progress-wrap">
+            <div
+              className="success-progress-bar"
+              style={{ animationDuration: `${countdownTotal}s` }}
+            />
+          </div>
+          <p className="success-redirect-text">Redirecting to dashboard in {countdown}s&hellip;</p>
+        </div>
+      </div>
+    )}
     <div className="main-content">
       <div className="page-header"><div><h1 className="page-title">Upload Paper</h1><p className="page-subtitle">Submit one paper or a batch for AI evaluation</p></div></div>
       <div className="card" style={{ maxWidth: 640 }}>
@@ -289,5 +337,6 @@ export default function UploadPage() {
         </form>
       </div>
     </div>
+    </>
   );
 }

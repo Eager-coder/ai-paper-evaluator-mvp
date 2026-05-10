@@ -2,7 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { v4: uuidv4 } = require('uuid');
-const { db } = require('../db');
+const { db, logAudit } = require('../db');
 const { JWT_SECRET } = require('../middleware/auth');
 
 const router = express.Router();
@@ -33,10 +33,7 @@ router.post('/register', (req, res) => {
       id, email, name, hash, 'INSTRUCTOR'
     );
 
-    // Log the registration
-    db.prepare('INSERT INTO audit_logs (id, action, entity_type, entity_id, user_id, details) VALUES (?, ?, ?, ?, ?, ?)').run(
-      uuidv4(), 'USER_REGISTER', 'USER', id, id, JSON.stringify({ email })
-    );
+    logAudit('USER_REGISTER', 'USER', id, id, { email, role: 'INSTRUCTOR' });
 
     const token = jwt.sign({ userId: id }, JWT_SECRET, { expiresIn: '24h' });
 
@@ -71,10 +68,7 @@ router.post('/login', (req, res) => {
 
     const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '24h' });
 
-    // Log the login
-    db.prepare('INSERT INTO audit_logs (id, action, entity_type, entity_id, user_id) VALUES (?, ?, ?, ?, ?)').run(
-      uuidv4(), 'USER_LOGIN', 'USER', user.id, user.id
-    );
+    logAudit('USER_LOGIN', 'USER', user.id, user.id, { role: user.role });
 
     res.json({
       token,

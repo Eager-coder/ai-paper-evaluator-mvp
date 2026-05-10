@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const { initializeDatabase } = require('./db');
+const { startQueueWorker, stopQueueWorker } = require('./services/jobQueue');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -14,12 +15,15 @@ app.use(express.urlencoded({ extended: true }));
 // Initialize database
 initializeDatabase();
 console.log('Database initialized');
+startQueueWorker();
+console.log('Queue worker started');
 
 // Routes
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/submissions', require('./routes/submissions'));
 app.use('/api/rubrics', require('./routes/rubrics'));
 app.use('/api/reports', require('./routes/rubrics')); // Reports share rubrics router
+app.use('/api/admin', require('./routes/admin'));
 
 // Health check
 app.get('/api/health', (req, res) => {
@@ -36,8 +40,18 @@ app.use((err, req, res, next) => {
 });
 
 if (require.main === module) {
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.log(`API Server running on http://localhost:${PORT}`);
+  });
+
+  process.on('SIGTERM', () => {
+    stopQueueWorker();
+    server.close(() => process.exit(0));
+  });
+
+  process.on('SIGINT', () => {
+    stopQueueWorker();
+    server.close(() => process.exit(0));
   });
 }
 

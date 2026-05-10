@@ -1,6 +1,6 @@
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
-const { db } = require('../db');
+const { db, logAudit } = require('../db');
 const { authenticateToken, requireRole } = require('../middleware/auth');
 
 const router = express.Router();
@@ -67,9 +67,9 @@ router.get('/', authenticateToken, (req, res) => {
     SELECT r.*,
       (SELECT COUNT(*) FROM criteria c WHERE c.rubric_id = r.id) as criteria_count
     FROM rubrics r
-    WHERE r.created_by = ? OR r.created_by IS NULL
+    WHERE r.created_by = ? OR r.created_by IS NULL OR ? = 'ADMIN'
     ORDER BY r.created_at DESC
-  `).all(req.user.id);
+  `).all(req.user.id, req.user.role);
 
   res.json({ rubrics });
 });
@@ -110,14 +110,7 @@ router.post('/', authenticateToken, requireRole('INSTRUCTOR', 'ADMIN'), (req, re
           c.sortOrder
         );
       });
-      db.prepare('INSERT INTO audit_logs (id, action, entity_type, entity_id, user_id, details) VALUES (?, ?, ?, ?, ?, ?)').run(
-        uuidv4(),
-        'RUBRIC_CREATE',
-        'RUBRIC',
-        rubricId,
-        req.user.id,
-        JSON.stringify({ name, criteriaCount: criteria.length })
-      );
+      logAudit('RUBRIC_CREATE', 'RUBRIC', rubricId, req.user.id, { name, criteriaCount: criteria.length });
     });
 
     createRubricTx();
@@ -185,14 +178,7 @@ router.put('/:id', authenticateToken, requireRole('INSTRUCTOR', 'ADMIN'), (req, 
         );
       });
 
-      db.prepare('INSERT INTO audit_logs (id, action, entity_type, entity_id, user_id, details) VALUES (?, ?, ?, ?, ?, ?)').run(
-        uuidv4(),
-        'RUBRIC_UPDATE',
-        'RUBRIC',
-        rubric.id,
-        req.user.id,
-        JSON.stringify({ name, criteriaCount: criteria.length })
-      );
+      logAudit('RUBRIC_UPDATE', 'RUBRIC', rubric.id, req.user.id, { name, criteriaCount: criteria.length });
     });
 
     updateTx();
@@ -240,14 +226,10 @@ router.post('/:id/duplicate', authenticateToken, requireRole('INSTRUCTOR', 'ADMI
         );
       });
 
-      db.prepare('INSERT INTO audit_logs (id, action, entity_type, entity_id, user_id, details) VALUES (?, ?, ?, ?, ?, ?)').run(
-        uuidv4(),
-        'RUBRIC_DUPLICATE',
-        'RUBRIC',
-        rubricId,
-        req.user.id,
-        JSON.stringify({ sourceRubricId: sourceRubric.id, sourceName: sourceRubric.name })
-      );
+      logAudit('RUBRIC_DUPLICATE', 'RUBRIC', rubricId, req.user.id, {
+        sourceRubricId: sourceRubric.id,
+        sourceName: sourceRubric.name,
+      });
     });
 
     duplicateTx();
@@ -277,14 +259,7 @@ router.delete('/:id', authenticateToken, requireRole('INSTRUCTOR', 'ADMIN'), (re
     }
 
     db.prepare('DELETE FROM rubrics WHERE id = ?').run(rubric.id);
-    db.prepare('INSERT INTO audit_logs (id, action, entity_type, entity_id, user_id, details) VALUES (?, ?, ?, ?, ?, ?)').run(
-      uuidv4(),
-      'RUBRIC_DELETE',
-      'RUBRIC',
-      rubric.id,
-      req.user.id,
-      JSON.stringify({ name: rubric.name })
-    );
+    logAudit('RUBRIC_DELETE', 'RUBRIC', rubric.id, req.user.id, { name: rubric.name });
 
     return res.json({ message: 'Rubric deleted' });
   } catch (err) {
@@ -295,12 +270,14 @@ router.delete('/:id', authenticateToken, requireRole('INSTRUCTOR', 'ADMIN'), (re
 
 // GET /api/reports/:submissionId/export — Export a report as JSON (simplified for MVP)
 router.get('/:submissionId/export', authenticateToken, requireRole('INSTRUCTOR', 'ADMIN'), (req, res) => {
-  const submission = db.prepare(`
+  const submissionQuery = `
     SELECT s.*, r.name as rubric_name
     FROM submissions s
     JOIN rubrics r ON s.rubric_id = r.id
-    WHERE s.id = ? AND s.user_id = ?
-  `).get(req.params.submissionId, req.user.id);
+    WHERE s.id = ?
+      AND (s.user_id = ? OR ? = 'ADMIN')
+  `;
+  const submission = db.prepare(submissionQuery).get(req.params.submissionId, req.user.id, req.user.role);
 
   if (!submission) {
     return res.status(404).json({ error: 'Submission not found' });
@@ -321,6 +298,8 @@ router.get('/:submissionId/export', authenticateToken, requireRole('INSTRUCTOR',
   }
 
   const format = req.query.format || 'json';
+
+  logAudit('REPORT_EXPORT', 'SUBMISSION', submission.id, req.user.id, { format });
 
   if (format === 'csv') {
     const header = 'Criterion,AI Score,Final Score,Max Score,Evidence,Feedback,Overridden\n';

@@ -3,10 +3,15 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const { v4: uuidv4 } = require('uuid');
-const { db } = require('../db');
-const { authenticateToken } = require('../middleware/auth');
+const { db, logAudit } = require('../db');
+const { authenticateToken, requireRole } = require('../middleware/auth');
 const { extractText } = require('../services/textExtractor');
-const { scoreSubmission } = require('../services/scoringEngine');
+const {
+  enqueueScoringJob,
+  getLatestSubmissionJob,
+  getJobById,
+  retryFailedSubmission,
+} = require('../services/jobQueue');
 
 const router = express.Router();
 
@@ -43,8 +48,17 @@ function isValidStudentIdentifier(value) {
   return /^[A-Za-z0-9_-]{1,20}$/.test(value);
 }
 
+function getSubmissionForRequest(submissionId, user) {
+  return db.prepare(`
+    SELECT *
+    FROM submissions
+    WHERE id = ?
+      AND (user_id = ? OR ? = 'ADMIN')
+  `).get(submissionId, user.id, user.role);
+}
+
 // POST /api/submissions/batch — Upload multiple papers
-router.post('/batch', authenticateToken, upload.array('files', 10), async (req, res) => {
+router.post('/batch', authenticateToken, requireRole('INSTRUCTOR', 'ADMIN'), upload.array('files', 10), async (req, res) => {
   try {
     const { rubricId, studentIdentifierPrefix } = req.body;
     const files = req.files || [];
@@ -85,14 +99,11 @@ router.post('/batch', authenticateToken, upload.array('files', 10), async (req, 
         VALUES (?, ?, ?, ?, ?, ?, 'UPLOADED', ?)
       `).run(submissionId, req.user.id, rubricId, file.originalname, file.path, extractedText, studentIdentifier);
 
-      db.prepare('INSERT INTO audit_logs (id, action, entity_type, entity_id, user_id, details) VALUES (?, ?, ?, ?, ?, ?)').run(
-        uuidv4(),
-        'SUBMISSION_CREATE',
-        'SUBMISSION',
-        submissionId,
-        req.user.id,
-        JSON.stringify({ fileName: file.originalname, rubricId, mode: 'batch' })
-      );
+      logAudit('SUBMISSION_CREATE', 'SUBMISSION', submissionId, req.user.id, {
+        fileName: file.originalname,
+        rubricId,
+        mode: 'batch',
+      });
 
       created.push({
         submissionId,
@@ -115,7 +126,7 @@ router.post('/batch', authenticateToken, upload.array('files', 10), async (req, 
 });
 
 // POST /api/submissions — Upload a paper
-router.post('/', authenticateToken, upload.single('file'), async (req, res) => {
+router.post('/', authenticateToken, requireRole('INSTRUCTOR', 'ADMIN'), upload.single('file'), async (req, res) => {
   try {
     const { rubricId, studentIdentifier } = req.body;
     const file = req.file;
@@ -153,11 +164,11 @@ router.post('/', authenticateToken, upload.single('file'), async (req, res) => {
       VALUES (?, ?, ?, ?, ?, ?, 'UPLOADED', ?)
     `).run(submissionId, req.user.id, rubricId, file.originalname, file.path, extractedText, studentIdentifier || null);
 
-    // Log the submission
-    db.prepare('INSERT INTO audit_logs (id, action, entity_type, entity_id, user_id, details) VALUES (?, ?, ?, ?, ?, ?)').run(
-      uuidv4(), 'SUBMISSION_CREATE', 'SUBMISSION', submissionId, req.user.id,
-      JSON.stringify({ fileName: file.originalname, rubricId })
-    );
+    logAudit('SUBMISSION_CREATE', 'SUBMISSION', submissionId, req.user.id, {
+      fileName: file.originalname,
+      rubricId,
+      mode: 'single',
+    });
 
     res.status(201).json({
       submissionId,
@@ -171,82 +182,93 @@ router.post('/', authenticateToken, upload.single('file'), async (req, res) => {
   }
 });
 
-// POST /api/submissions/:id/score — Trigger scoring
-router.post('/:id/score', authenticateToken, async (req, res) => {
+// POST /api/submissions/:id/score — Trigger scoring (async enqueue)
+router.post('/:id/score', authenticateToken, requireRole('INSTRUCTOR', 'ADMIN'), (req, res) => {
   try {
-    const submission = db.prepare('SELECT * FROM submissions WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+    const submission = getSubmissionForRequest(req.params.id, req.user);
     if (!submission) {
       return res.status(404).json({ error: 'Submission not found' });
     }
 
-    if (submission.status === 'SCORED') {
-      return res.status(400).json({ error: 'Submission already scored' });
+    const queued = enqueueScoringJob(submission.id, req.user.id);
+    if (!queued.queued) {
+      return res.status(409).json({
+        error: 'Submission already has an active scoring job',
+        job: queued.job,
+      });
     }
 
-    // Update status to PROCESSING
-    db.prepare("UPDATE submissions SET status = ?, updated_at = datetime('now') WHERE id = ?").run('PROCESSING', submission.id);
-
-    // Get rubric criteria
-    const criteria = db.prepare('SELECT * FROM criteria WHERE rubric_id = ? ORDER BY sort_order').all(submission.rubric_id);
-
-    // Run scoring
-    const scores = scoreSubmission(submission.extracted_text, criteria);
-
-    // Save scores in a transaction
-    const insertScore = db.prepare(`
-      INSERT INTO scores (id, submission_id, criterion_id, ai_score, final_score, evidence, feedback, confidence)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-
-    const saveScores = db.transaction(() => {
-      for (const score of scores) {
-        insertScore.run(
-          uuidv4(), submission.id, score.criterionId,
-          score.aiScore, score.aiScore, // final_score = ai_score initially
-          score.evidence, score.feedback, score.confidence
-        );
-      }
-      db.prepare("UPDATE submissions SET status = ?, updated_at = datetime('now') WHERE id = ?").run('SCORED', submission.id);
-    });
-
-    saveScores();
-
-    // Log the scoring
-    db.prepare('INSERT INTO audit_logs (id, action, entity_type, entity_id, user_id, details) VALUES (?, ?, ?, ?, ?, ?)').run(
-      uuidv4(), 'SUBMISSION_SCORED', 'SUBMISSION', submission.id, req.user.id,
-      JSON.stringify({ criteriaCount: criteria.length, totalScore: scores.reduce((s, c) => s + c.aiScore, 0) })
-    );
-
-    res.json({
+    return res.status(202).json({
       submissionId: submission.id,
-      status: 'SCORED',
-      scores: scores.map(s => ({
-        criterion: s.criterionName,
-        score: s.aiScore,
-        maxScore: s.maxScore,
-        feedback: s.feedback,
-      })),
-      totalScore: scores.reduce((s, c) => s + c.aiScore, 0),
-      maxTotalScore: scores.reduce((s, c) => s + c.maxScore, 0),
+      status: 'QUEUED',
+      job: queued.job,
     });
   } catch (err) {
-    console.error('Scoring error:', err);
-    db.prepare("UPDATE submissions SET status = ?, updated_at = datetime('now') WHERE id = ?").run('FAILED', req.params.id);
-    res.status(500).json({ error: 'Scoring failed' });
+    console.error('Queue scoring error:', err);
+    return res.status(500).json({ error: 'Failed to enqueue scoring job' });
   }
+});
+
+// GET /api/submissions/:id/score-job — latest scoring job for submission
+router.get('/:id/score-job', authenticateToken, (req, res) => {
+  const submission = getSubmissionForRequest(req.params.id, req.user);
+  if (!submission) {
+    return res.status(404).json({ error: 'Submission not found' });
+  }
+
+  const job = getLatestSubmissionJob(submission.id);
+  if (!job) {
+    return res.status(404).json({ error: 'No scoring job found' });
+  }
+
+  return res.json({ submissionId: submission.id, job });
+});
+
+// POST /api/submissions/:id/score/retry — retry failed scoring
+router.post('/:id/score/retry', authenticateToken, requireRole('INSTRUCTOR', 'ADMIN'), (req, res) => {
+  const submission = getSubmissionForRequest(req.params.id, req.user);
+  if (!submission) {
+    return res.status(404).json({ error: 'Submission not found' });
+  }
+
+  const queued = retryFailedSubmission(submission.id, req.user.id);
+  if (!queued.queued) {
+    return res.status(409).json({ error: 'Submission already has an active scoring job', job: queued.job });
+  }
+
+  return res.status(202).json({ submissionId: submission.id, status: 'QUEUED', job: queued.job });
+});
+
+// GET /api/submissions/jobs/:jobId — fetch scoring job by id
+router.get('/jobs/:jobId', authenticateToken, (req, res) => {
+  const job = getJobById(req.params.jobId);
+  if (!job) {
+    return res.status(404).json({ error: 'Job not found' });
+  }
+
+  const submission = getSubmissionForRequest(job.submission_id, req.user);
+  if (!submission) {
+    return res.status(403).json({ error: 'Insufficient permissions' });
+  }
+
+  return res.json({ job });
 });
 
 // GET /api/submissions — List all submissions
 router.get('/', authenticateToken, (req, res) => {
-  const submissions = db.prepare(`
+  const baseQuery = `
     SELECT s.*, r.name as rubric_name,
+      u.name as instructor_name,
+      u.email as instructor_email,
       (SELECT SUM(sc.final_score) FROM scores sc WHERE sc.submission_id = s.id) as total_score,
       (SELECT SUM(c.max_score) FROM criteria c WHERE c.rubric_id = s.rubric_id) as max_total_score
     FROM submissions s
     JOIN rubrics r ON s.rubric_id = r.id
-    WHERE s.user_id = ?
+    JOIN users u ON u.id = s.user_id
+    WHERE (s.user_id = ? OR ? = 'ADMIN')
     ORDER BY s.created_at DESC
-  `).all(req.user.id);
+  `;
+  const submissions = db.prepare(baseQuery).all(req.user.id, req.user.role);
 
   res.json({ submissions });
 });
@@ -257,8 +279,9 @@ router.get('/:id', authenticateToken, (req, res) => {
     SELECT s.*, r.name as rubric_name
     FROM submissions s
     JOIN rubrics r ON s.rubric_id = r.id
-    WHERE s.id = ? AND s.user_id = ?
-  `).get(req.params.id, req.user.id);
+    WHERE s.id = ?
+      AND (s.user_id = ? OR ? = 'ADMIN')
+  `).get(req.params.id, req.user.id, req.user.role);
 
   if (!submission) {
     return res.status(404).json({ error: 'Submission not found' });
@@ -268,16 +291,27 @@ router.get('/:id', authenticateToken, (req, res) => {
     SELECT sc.*, c.name as criterion_name, c.description as criterion_description, c.max_score
     FROM scores sc
     JOIN criteria c ON sc.criterion_id = c.id
+    WHERE sc.submission_id = ?
     ORDER BY c.sort_order
-  `).all().filter(sc => sc.submission_id === submission.id);
+  `).all(submission.id);
 
-  // Get overrides for each score
+  // Get override history for each score
   const scoresWithOverrides = scores.map(score => {
-    const override = db.prepare('SELECT * FROM overrides WHERE score_id = ? ORDER BY created_at DESC LIMIT 1').get(score.id);
+    const overrideHistory = db.prepare(`
+      SELECT o.*, u.name as overridden_by_name, u.email as overridden_by_email
+      FROM overrides o
+      JOIN users u ON u.id = o.overridden_by
+      WHERE o.score_id = ?
+      ORDER BY o.created_at DESC
+    `).all(score.id);
+
+    const override = overrideHistory[0] || null;
+
     return {
       ...score,
       isOverridden: !!override,
       override: override || null,
+      overrideHistory,
     };
   });
 
@@ -290,7 +324,7 @@ router.get('/:id', authenticateToken, (req, res) => {
 });
 
 // PATCH /api/submissions/:subId/scores/:scoreId/override — Override a score
-router.patch('/:subId/scores/:scoreId/override', authenticateToken, (req, res) => {
+router.patch('/:subId/scores/:scoreId/override', authenticateToken, requireRole('INSTRUCTOR', 'ADMIN'), (req, res) => {
   try {
     const { newScore, justification } = req.body;
 
@@ -301,8 +335,10 @@ router.patch('/:subId/scores/:scoreId/override', authenticateToken, (req, res) =
     const score = db.prepare(`
       SELECT sc.*, c.max_score FROM scores sc
       JOIN criteria c ON sc.criterion_id = c.id
+      JOIN submissions s ON s.id = sc.submission_id
       WHERE sc.id = ? AND sc.submission_id = ?
-    `).get(req.params.scoreId, req.params.subId);
+        AND (s.user_id = ? OR ? = 'ADMIN')
+    `).get(req.params.scoreId, req.params.subId, req.user.id, req.user.role);
 
     if (!score) {
       return res.status(404).json({ error: 'Score not found' });
@@ -323,11 +359,7 @@ router.patch('/:subId/scores/:scoreId/override', authenticateToken, (req, res) =
       // Update final score
       db.prepare('UPDATE scores SET final_score = ? WHERE id = ?').run(newScore, score.id);
 
-      // Audit log
-      db.prepare('INSERT INTO audit_logs (id, action, entity_type, entity_id, user_id, details) VALUES (?, ?, ?, ?, ?, ?)').run(
-        uuidv4(), 'SCORE_OVERRIDE', 'SCORE', score.id, req.user.id,
-        JSON.stringify({ previousScore, newScore, justification })
-      );
+      logAudit('SCORE_OVERRIDE', 'SCORE', score.id, req.user.id, { previousScore, newScore, justification });
     });
 
     doOverride();
@@ -349,7 +381,7 @@ router.patch('/:subId/scores/:scoreId/override', authenticateToken, (req, res) =
 // DELETE /api/submissions/:id — Delete a submission
 router.delete('/:id', authenticateToken, (req, res) => {
   try {
-    const submission = db.prepare('SELECT * FROM submissions WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+    const submission = getSubmissionForRequest(req.params.id, req.user);
     if (!submission) {
       return res.status(404).json({ error: 'Submission not found' });
     }
@@ -361,11 +393,7 @@ router.delete('/:id', authenticateToken, (req, res) => {
 
     db.prepare('DELETE FROM submissions WHERE id = ?').run(submission.id);
 
-    // Audit log
-    db.prepare('INSERT INTO audit_logs (id, action, entity_type, entity_id, user_id, details) VALUES (?, ?, ?, ?, ?, ?)').run(
-      uuidv4(), 'SUBMISSION_DELETE', 'SUBMISSION', submission.id, req.user.id,
-      JSON.stringify({ fileName: submission.file_name })
-    );
+    logAudit('SUBMISSION_DELETE', 'SUBMISSION', submission.id, req.user.id, { fileName: submission.file_name });
 
     res.json({ message: 'Submission deleted' });
   } catch (err) {

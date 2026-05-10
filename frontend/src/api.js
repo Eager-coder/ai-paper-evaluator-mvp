@@ -9,27 +9,38 @@ function authHeaders() {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+async function apiFetch(path, options = {}) {
+  const res = await fetch(`${API_BASE}${path}`, options);
+  const contentType = res.headers.get('content-type') || '';
+
+  if (contentType.includes('application/json')) {
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Request failed');
+    return data;
+  }
+
+  const text = await res.text();
+  if (!res.ok) throw new Error(text || 'Request failed');
+  return text;
+}
+
 export async function login(email, password) {
-  const res = await fetch(`${API_BASE}/auth/login`, {
+  const data = await apiFetch('/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Login failed');
   localStorage.setItem('token', data.token);
   localStorage.setItem('user', JSON.stringify(data.user));
   return data;
 }
 
 export async function register(email, name, password) {
-  const res = await fetch(`${API_BASE}/auth/register`, {
+  const data = await apiFetch('/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, name, password }),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Registration failed');
   localStorage.setItem('token', data.token);
   localStorage.setItem('user', JSON.stringify(data.user));
   return data;
@@ -45,64 +56,53 @@ export function getCurrentUser() {
   return user ? JSON.parse(user) : null;
 }
 
+export async function refreshCurrentUser() {
+  const data = await apiFetch('/auth/me', { headers: authHeaders() });
+  localStorage.setItem('user', JSON.stringify(data.user));
+  return data.user;
+}
+
 export function isAuthenticated() {
   return !!getToken();
 }
 
 export async function getRubrics() {
-  const res = await fetch(`${API_BASE}/rubrics`, { headers: authHeaders() });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to fetch rubrics');
+  const data = await apiFetch('/rubrics', { headers: authHeaders() });
   return data.rubrics;
 }
 
 export async function getRubric(id) {
-  const res = await fetch(`${API_BASE}/rubrics/${id}`, { headers: authHeaders() });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to fetch rubric');
-  return data;
+  return apiFetch(`/rubrics/${id}`, { headers: authHeaders() });
 }
 
 export async function createRubric(payload) {
-  const res = await fetch(`${API_BASE}/rubrics`, {
+  return apiFetch('/rubrics', {
     method: 'POST',
     headers: { ...authHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to create rubric');
-  return data;
 }
 
 export async function updateRubric(id, payload) {
-  const res = await fetch(`${API_BASE}/rubrics/${id}`, {
+  return apiFetch(`/rubrics/${id}`, {
     method: 'PUT',
     headers: { ...authHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to update rubric');
-  return data;
 }
 
 export async function duplicateRubric(id) {
-  const res = await fetch(`${API_BASE}/rubrics/${id}/duplicate`, {
+  return apiFetch(`/rubrics/${id}/duplicate`, {
     method: 'POST',
     headers: authHeaders(),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to duplicate rubric');
-  return data;
 }
 
 export async function deleteRubric(id) {
-  const res = await fetch(`${API_BASE}/rubrics/${id}`, {
+  return apiFetch(`/rubrics/${id}`, {
     method: 'DELETE',
     headers: authHeaders(),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to delete rubric');
-  return data;
 }
 
 export async function uploadSubmission(file, rubricId, studentIdentifier) {
@@ -138,48 +138,49 @@ export async function uploadSubmissionBatch(files, rubricId, studentIdentifierPr
 }
 
 export async function triggerScoring(submissionId) {
-  const res = await fetch(`${API_BASE}/submissions/${submissionId}/score`, {
+  return apiFetch(`/submissions/${submissionId}/score`, {
     method: 'POST',
-    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+    headers: authHeaders(),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Scoring failed');
-  return data;
+}
+
+export async function retryScoring(submissionId) {
+  return apiFetch(`/submissions/${submissionId}/score/retry`, {
+    method: 'POST',
+    headers: authHeaders(),
+  });
+}
+
+export async function getLatestScoringJob(submissionId) {
+  return apiFetch(`/submissions/${submissionId}/score-job`, { headers: authHeaders() });
+}
+
+export async function getScoringJob(jobId) {
+  return apiFetch(`/submissions/jobs/${jobId}`, { headers: authHeaders() });
 }
 
 export async function getSubmissions() {
-  const res = await fetch(`${API_BASE}/submissions`, { headers: authHeaders() });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to fetch submissions');
+  const data = await apiFetch('/submissions', { headers: authHeaders() });
   return data.submissions;
 }
 
 export async function getSubmission(id) {
-  const res = await fetch(`${API_BASE}/submissions/${id}`, { headers: authHeaders() });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to fetch submission');
-  return data;
+  return apiFetch(`/submissions/${id}`, { headers: authHeaders() });
 }
 
 export async function overrideScore(submissionId, scoreId, newScore, justification) {
-  const res = await fetch(`${API_BASE}/submissions/${submissionId}/scores/${scoreId}/override`, {
+  return apiFetch(`/submissions/${submissionId}/scores/${scoreId}/override`, {
     method: 'PATCH',
     headers: { ...authHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify({ newScore, justification }),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Override failed');
-  return data;
 }
 
 export async function deleteSubmission(id) {
-  const res = await fetch(`${API_BASE}/submissions/${id}`, {
+  return apiFetch(`/submissions/${id}`, {
     method: 'DELETE',
     headers: authHeaders(),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Delete failed');
-  return data;
 }
 
 export async function exportReport(submissionId, format = 'json') {
@@ -201,4 +202,41 @@ export async function exportReport(submissionId, format = 'json') {
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Export failed');
   return data;
+}
+
+export async function adminGetUsers(params = {}) {
+  const query = new URLSearchParams(params).toString();
+  return apiFetch(`/admin/users${query ? `?${query}` : ''}`, { headers: authHeaders() });
+}
+
+export async function adminUpdateUserRole(userId, role) {
+  return apiFetch(`/admin/users/${userId}/role`, {
+    method: 'PATCH',
+    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role }),
+  });
+}
+
+export async function adminGetSubmissions(params = {}) {
+  const query = new URLSearchParams(params).toString();
+  return apiFetch(`/admin/submissions${query ? `?${query}` : ''}`, { headers: authHeaders() });
+}
+
+export async function adminGetSubmission(id) {
+  return apiFetch(`/admin/submissions/${id}`, { headers: authHeaders() });
+}
+
+export async function adminGetGrades(params = {}) {
+  const query = new URLSearchParams(params).toString();
+  return apiFetch(`/admin/grades${query ? `?${query}` : ''}`, { headers: authHeaders() });
+}
+
+export async function adminGetOverrides(params = {}) {
+  const query = new URLSearchParams(params).toString();
+  return apiFetch(`/admin/overrides${query ? `?${query}` : ''}`, { headers: authHeaders() });
+}
+
+export async function adminGetAuditLogs(params = {}) {
+  const query = new URLSearchParams(params).toString();
+  return apiFetch(`/admin/audit-logs${query ? `?${query}` : ''}`, { headers: authHeaders() });
 }

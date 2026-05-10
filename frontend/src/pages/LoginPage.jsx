@@ -62,7 +62,7 @@ export default function LoginPage({ onLogin }) {
 
         {mode === 'login' && (
           <div style={{ marginTop: 16, fontSize: 13, color: 'var(--gray-400)', textAlign: 'center' }}>
-            Demo: instructor@demo.com / demo123
+            Demo: instructor@demo.com / demo123 · admin@demo.com / admin123 · viewer@demo.com / viewer123
           </div>
         )}
       </div>
