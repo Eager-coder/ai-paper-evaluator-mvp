@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Users, FileText, BarChart2, GitCommitHorizontal, Activity, ShieldCheck } from 'lucide-react';
 import {
   adminGetAuditLogs,
   adminGetGrades,
@@ -8,7 +9,14 @@ import {
   adminUpdateUserRole,
 } from '../api.js';
 
-const TABS = ['users', 'submissions', 'grades', 'overrides', 'audit'];
+const TAB_META = [
+  { id: 'users',       label: 'Users',       Icon: Users },
+  { id: 'submissions', label: 'Submissions',  Icon: FileText },
+  { id: 'grades',      label: 'Grades',       Icon: BarChart2 },
+  { id: 'overrides',   label: 'Overrides',    Icon: GitCommitHorizontal },
+  { id: 'audit',       label: 'Audit',        Icon: Activity },
+];
+const TABS = TAB_META.map(t => t.id);
 
 function statusBadge(status) {
   const cls = {
@@ -75,20 +83,23 @@ export default function AdminPanelPage() {
     <div className="main-content">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Admin Panel</h1>
+          <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ShieldCheck size={22} color="#7c3aed" /> Admin Panel
+          </h1>
           <p className="page-subtitle">Read-only governance over users, submissions, grades, overrides, and system audit events.</p>
         </div>
       </div>
 
       <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
-        {TABS.map((item) => (
+        {TAB_META.map(({ id, label, Icon }) => (
           <button
-            key={item}
+            key={id}
             type="button"
-            className={`btn btn-sm ${tab === item ? 'btn-primary' : 'btn-secondary'}`}
-            onClick={() => setTab(item)}
+            className={`btn btn-sm ${tab === id ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setTab(id)}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
           >
-            {item[0].toUpperCase() + item.slice(1)}
+            <Icon size={13} /> {label}
           </button>
         ))}
       </div>

@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ChevronUp, ChevronDown, Trash2, Copy, PenLine, Plus, ClipboardList,
+} from 'lucide-react';
+import {
   createRubric,
   deleteRubric,
   duplicateRubric,
@@ -7,6 +10,37 @@ import {
   getRubrics,
   updateRubric,
 } from '../api.js';
+
+function RubricsIllustration() {
+  return (
+    <svg viewBox="0 0 260 170" fill="none" xmlns="http://www.w3.org/2000/svg"
+      style={{ width: 210, marginBottom: 16 }}>
+      <circle cx="130" cy="85" r="78" fill="#f5f3ff"/>
+      {/* Clipboard */}
+      <rect x="80" y="46" width="100" height="110" rx="6" fill="white" stroke="#a78bfa" strokeWidth="2"/>
+      <rect x="108" y="38" width="44" height="18" rx="5" fill="#7c3aed"/>
+      {/* Checklist rows */}
+      <rect x="95" y="74" width="10" height="10" rx="2" fill="#22c55e"/>
+      <polyline points="96.5,79 98.5,81.5 103,76" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+      <line x1="112" y1="79" x2="165" y2="79" stroke="#e5e7eb" strokeWidth="2.5" strokeLinecap="round"/>
+
+      <rect x="95" y="92" width="10" height="10" rx="2" fill="#22c55e"/>
+      <polyline points="96.5,97 98.5,99.5 103,94" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+      <line x1="112" y1="97" x2="155" y2="97" stroke="#e5e7eb" strokeWidth="2.5" strokeLinecap="round"/>
+
+      <rect x="95" y="110" width="10" height="10" rx="2" fill="#e5e7eb"/>
+      <line x1="112" y1="115" x2="160" y2="115" stroke="#e5e7eb" strokeWidth="2.5" strokeLinecap="round"/>
+
+      <rect x="95" y="128" width="10" height="10" rx="2" fill="#e5e7eb"/>
+      <line x1="112" y1="133" x2="148" y2="133" stroke="#e5e7eb" strokeWidth="2.5" strokeLinecap="round"/>
+
+      {/* Plus badge */}
+      <circle cx="176" cy="62" r="14" fill="#7c3aed"/>
+      <line x1="176" y1="56" x2="176" y2="68" stroke="white" strokeWidth="2.5" strokeLinecap="round"/>
+      <line x1="170" y1="62" x2="182" y2="62" stroke="white" strokeWidth="2.5" strokeLinecap="round"/>
+    </svg>
+  );
+}
 
 function emptyCriterion(sortOrder) {
   return {
@@ -119,8 +153,9 @@ function RubricEditor({ initial, onCancel, onSave, saving }) {
           <div style={{ fontSize: 14, color: 'var(--gray-600)' }}>
             Criteria: {criteria.length}/10 • Total Max Score: {totalMax}
           </div>
-          <button type="button" className="btn btn-sm btn-secondary" onClick={addCriterion} disabled={criteria.length >= 10}>
-            + Add Criterion
+          <button type="button" className="btn btn-sm btn-secondary" onClick={addCriterion} disabled={criteria.length >= 10}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <Plus size={13} /> Add Criterion
           </button>
         </div>
 
@@ -130,9 +165,12 @@ function RubricEditor({ initial, onCancel, onSave, saving }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
                 <strong style={{ fontSize: 14 }}>Criterion {idx + 1}</strong>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <button type="button" className="btn btn-sm btn-secondary" onClick={() => shiftCriterion(idx, -1)}>↑</button>
-                  <button type="button" className="btn btn-sm btn-secondary" onClick={() => shiftCriterion(idx, 1)}>↓</button>
-                  <button type="button" className="btn btn-sm btn-danger" onClick={() => removeCriterion(idx)} disabled={criteria.length <= 1}>Remove</button>
+                  <button type="button" className="btn btn-sm btn-secondary" onClick={() => shiftCriterion(idx, -1)}
+                    style={{ display: 'inline-flex', alignItems: 'center' }}><ChevronUp size={14} /></button>
+                  <button type="button" className="btn btn-sm btn-secondary" onClick={() => shiftCriterion(idx, 1)}
+                    style={{ display: 'inline-flex', alignItems: 'center' }}><ChevronDown size={14} /></button>
+                  <button type="button" className="btn btn-sm btn-danger" onClick={() => removeCriterion(idx)} disabled={criteria.length <= 1}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Trash2 size={13} /> Remove</button>
                 </div>
               </div>
 
@@ -248,10 +286,15 @@ export default function RubricsPage() {
     <div className="main-content">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Rubric Manager</h1>
+          <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ClipboardList size={22} color="#7c3aed" /> Rubric Manager
+          </h1>
           <p className="page-subtitle">Create, edit, duplicate, and manage grading rubrics</p>
         </div>
-        <button className="btn btn-primary" onClick={openCreate}>+ New Rubric</button>
+        <button className="btn btn-primary" onClick={openCreate}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <Plus size={14} /> New Rubric
+        </button>
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}
@@ -260,9 +303,12 @@ export default function RubricsPage() {
         <div className="empty-state"><span className="spinner" /></div>
       ) : rubrics.length === 0 ? (
         <div className="empty-state">
-          <div className="empty-icon">🧪</div>
-          <p>No rubrics available yet</p>
-          <button className="btn btn-primary" style={{ marginTop: 12 }} onClick={openCreate}>Create first rubric</button>
+          <RubricsIllustration />
+          <p style={{ fontWeight: 600, fontSize: 16, color: 'var(--gray-700)', marginBottom: 4 }}>No rubrics yet</p>
+          <p style={{ fontSize: 13, color: 'var(--gray-400)', marginBottom: 16 }}>Create a rubric to define evaluation criteria for your papers</p>
+          <button className="btn btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={openCreate}>
+            <Plus size={14} /> Create first rubric
+          </button>
         </div>
       ) : (
         <div className="submissions-list">
@@ -277,9 +323,18 @@ export default function RubricsPage() {
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <button className="btn btn-sm btn-secondary" onClick={() => openEdit(r.id)} disabled={isTemplate}>Edit</button>
-                  <button className="btn btn-sm btn-secondary" onClick={() => handleDuplicate(r.id)}>Duplicate</button>
-                  <button className="btn btn-sm btn-danger" onClick={() => handleDelete(r.id)} disabled={isTemplate}>Delete</button>
+                  <button className="btn btn-sm btn-secondary" onClick={() => openEdit(r.id)} disabled={isTemplate}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <PenLine size={12} /> Edit
+                  </button>
+                  <button className="btn btn-sm btn-secondary" onClick={() => handleDuplicate(r.id)}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <Copy size={12} /> Duplicate
+                  </button>
+                  <button className="btn btn-sm btn-danger" onClick={() => handleDelete(r.id)} disabled={isTemplate}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <Trash2 size={12} /> Delete
+                  </button>
                 </div>
               </div>
             );

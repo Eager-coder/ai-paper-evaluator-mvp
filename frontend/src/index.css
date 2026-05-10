@@ -339,6 +339,9 @@ body {
 }
 
 .criterion-evidence {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
   font-size: 13px;
   color: var(--gray-600);
   margin-bottom: 4px;
@@ -529,7 +532,25 @@ body {
   margin-top: 4px;
 }
 
-/* Responsive */
+/* ── Input with leading icon ───────────────────────────────── */
+.input-icon-wrap {
+  position: relative;
+}
+
+.input-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--gray-400);
+  pointer-events: none;
+}
+
+.form-input-icon {
+  padding-left: 32px;
+}
+
+/* ── Responsive ──────────────────────────────────────────── */
 @media (max-width: 640px) {
   .main-content { padding: 16px; }
   .criterion-row { flex-direction: column; }

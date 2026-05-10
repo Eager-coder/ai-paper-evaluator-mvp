@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { UploadCloud, CheckCircle2, X, FileText, Layers } from 'lucide-react';
 import { getRubrics, uploadSubmission, uploadSubmissionBatch, triggerScoring } from '../api.js';
 
 export default function UploadPage() {
@@ -194,7 +195,12 @@ export default function UploadPage() {
       </div>
     )}
     <div className="main-content">
-      <div className="page-header"><div><h1 className="page-title">Upload Paper</h1><p className="page-subtitle">Submit one paper or a batch for AI evaluation</p></div></div>
+      <div className="page-header"><div>
+        <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <UploadCloud size={22} color="#7c3aed" /> Upload Paper
+        </h1>
+        <p className="page-subtitle">Submit one paper or a batch for AI evaluation</p>
+      </div></div>
       <div className="card" style={{ maxWidth: 640 }}>
         {error && <div className="alert alert-error">{error}</div>}
         {status && <div className="alert alert-success">{status}</div>}
@@ -281,7 +287,7 @@ export default function UploadPage() {
             <div className={`upload-area ${dragover ? 'dragover' : ''}`}
               onDragOver={e => { e.preventDefault(); setDragover(true); }} onDragLeave={() => setDragover(false)}
               onDrop={handleDrop} onClick={() => fileInputRef.current?.click()}>
-              <div className="upload-icon">📄</div>
+              <div className="upload-icon"><UploadCloud size={40} color="#a78bfa" strokeWidth={1.5} /></div>
               <div className="upload-text">
                 {mode === 'single'
                   ? (file ? file.name : 'Drop a file here or click to browse')
@@ -303,17 +309,28 @@ export default function UploadPage() {
               />
             </div>
             {mode === 'single' && file && (
-              <div className="file-preview"><span>✅</span><span>{file.name} ({(file.size/1024).toFixed(1)} KB)</span>
-                <button type="button" className="btn btn-sm btn-secondary" onClick={() => setFile(null)}>Remove</button>
+              <div className="file-preview">
+                <CheckCircle2 size={16} color="#22c55e" />
+                <span>{file.name} ({(file.size/1024).toFixed(1)} KB)</span>
+                <button type="button" className="btn btn-sm btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  onClick={() => setFile(null)}><X size={12} /> Remove</button>
               </div>
             )}
             {mode === 'batch' && files.length > 0 && (
               <div className="file-preview" style={{ display: 'block' }}>
-                <div style={{ marginBottom: 8 }}><strong>Selected files ({files.length})</strong></div>
+                <div style={{ marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Layers size={15} color="#7c3aed" />
+                  <strong>Selected files ({files.length})</strong>
+                </div>
                 <ul style={{ paddingLeft: 18, marginBottom: 8, fontSize: 13 }}>
-                  {files.map((f, idx) => <li key={`${f.name}-${idx}`}>{f.name} ({(f.size / 1024).toFixed(1)} KB)</li>)}
+                  {files.map((f, idx) => (
+                    <li key={`${f.name}-${idx}`} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <FileText size={12} color="#a78bfa" /> {f.name} ({(f.size / 1024).toFixed(1)} KB)
+                    </li>
+                  ))}
                 </ul>
-                <button type="button" className="btn btn-sm btn-secondary" onClick={() => setFiles([])}>Clear files</button>
+                <button type="button" className="btn btn-sm btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  onClick={() => setFiles([])}><X size={12} /> Clear files</button>
               </div>
             )}
           </div>
@@ -332,7 +349,7 @@ export default function UploadPage() {
                 ? <>Scoring... <span className="spinner"/></>
                 : mode === 'single'
                   ? '📤 Upload & Score'
-                  : '📦 Upload Batch'}
+                  : '📤 Upload Batch'}
           </button>
         </form>
       </div>

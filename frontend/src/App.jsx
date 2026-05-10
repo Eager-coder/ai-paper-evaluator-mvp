@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, Link } from 'react-router-dom';
 import { isAuthenticated, getCurrentUser, logout, refreshCurrentUser } from './api.js';
+import {
+  GraduationCap, LayoutDashboard, BookOpen, Upload, ShieldCheck, LogOut, User,
+} from 'lucide-react';
 import LoginPage from './pages/LoginPage.jsx';
 import UploadPage from './pages/UploadPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
@@ -27,16 +30,32 @@ function Navbar({ onLogout }) {
 
   return (
     <nav className="navbar">
-      <Link to="/" className="navbar-brand">📋 AI Paper Evaluator</Link>
+      <Link to="/" className="navbar-brand">
+        <GraduationCap size={22} strokeWidth={2} />
+        AI Paper Evaluator
+      </Link>
       {user && (
         <div className="navbar-user">
+          <User size={14} strokeWidth={2} style={{ color: 'var(--gray-300)' }} />
           <span>{user.name}</span>
           <span style={{ color: 'var(--gray-300)' }}>|</span>
-          <Link to="/" className="btn btn-sm btn-secondary">Dashboard</Link>
-          <Link to="/rubrics" className="btn btn-sm btn-secondary">Rubrics</Link>
-          <Link to="/upload" className="btn btn-sm btn-primary">+ Upload</Link>
-          {user?.role === 'ADMIN' && <Link to="/admin" className="btn btn-sm btn-secondary">Admin Panel</Link>}
-          <button className="btn btn-sm btn-secondary" onClick={handleLogout}>Logout</button>
+          <Link to="/" className="btn btn-sm btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <LayoutDashboard size={13} /> Dashboard
+          </Link>
+          <Link to="/rubrics" className="btn btn-sm btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <BookOpen size={13} /> Rubrics
+          </Link>
+          <Link to="/upload" className="btn btn-sm btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <Upload size={13} /> Upload
+          </Link>
+          {user?.role === 'ADMIN' && (
+            <Link to="/admin" className="btn btn-sm btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <ShieldCheck size={13} /> Admin
+            </Link>
+          )}
+          <button className="btn btn-sm btn-secondary" onClick={handleLogout} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <LogOut size={13} /> Logout
+          </button>
         </div>
       )}
     </nav>

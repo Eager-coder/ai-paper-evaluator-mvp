@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Download, Pencil, MapPin, Lightbulb, RotateCcw, ChevronDown } from 'lucide-react';
 import { getSubmission, overrideScore, exportReport, getLatestScoringJob, retryScoring, getCurrentUser } from '../api.js';
 
 function OverrideModal({ score, onClose, onSave }) {
@@ -117,7 +118,9 @@ export default function SubmissionDetail() {
 
   return (
     <div className="main-content">
-      <span className="back-link" onClick={() => navigate('/')}>← Back to Dashboard</span>
+      <span className="back-link" onClick={() => navigate('/')}>
+        <ArrowLeft size={14} /> Back to Dashboard
+      </span>
 
       <div className="detail-header">
         <div>
@@ -159,9 +162,20 @@ export default function SubmissionDetail() {
           )}
         </div>
         <div className="detail-actions">
-          {submission.status === 'FAILED' && <button className="btn btn-danger" onClick={handleRetry}>Retry Scoring</button>}
-          <button className="btn btn-secondary" onClick={() => handleExport('csv')}>📥 CSV</button>
-          <button className="btn btn-secondary" onClick={() => handleExport('json')}>📥 JSON</button>
+          {submission.status === 'FAILED' && (
+            <button className="btn btn-danger" onClick={handleRetry}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <RotateCcw size={13} /> Retry Scoring
+            </button>
+          )}
+          <button className="btn btn-secondary" onClick={() => handleExport('csv')}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <Download size={13} /> CSV
+          </button>
+          <button className="btn btn-secondary" onClick={() => handleExport('json')}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <Download size={13} /> JSON
+          </button>
         </div>
       </div>
 
@@ -186,15 +200,32 @@ export default function SubmissionDetail() {
             </div>
             <div className="criterion-details">
               <div className="criterion-name">{s.criterion_name}</div>
-              {s.evidence && <div className="criterion-evidence"><strong>Evidence: </strong>{s.evidence}</div>}
-              {s.feedback && <div className="criterion-feedback"><strong>Feedback: </strong>{s.feedback}</div>}
+              {s.evidence && (
+                <div className="criterion-evidence">
+                  <MapPin size={12} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <strong>Evidence: </strong>{s.evidence}
+                </div>
+              )}
+              {s.feedback && (
+                <div className="criterion-feedback" style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+                  <Lightbulb size={13} color="#f59e0b" style={{ flexShrink: 0, marginTop: 2 }} />
+                  <span><strong>Feedback: </strong>{s.feedback}</span>
+                </div>
+              )}
             </div>
             <div className="criterion-actions">
               {s.isOverridden && <span className="override-badge">Overridden by Instructor</span>}
-              {canOverride && <button className="btn btn-sm btn-secondary" onClick={() => setOverrideTarget(s)}>✏️ Override</button>}
+              {canOverride && (
+                <button className="btn btn-sm btn-secondary" onClick={() => setOverrideTarget(s)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <Pencil size={12} /> Override
+                </button>
+              )}
               {s.overrideHistory?.length > 0 && (
                 <details style={{ marginTop: 8, fontSize: 12, color: 'var(--gray-600)', maxWidth: 320 }}>
-                  <summary>Override History ({s.overrideHistory.length})</summary>
+                  <summary style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <ChevronDown size={12} /> Override History ({s.overrideHistory.length})
+                  </summary>
                   <ul style={{ marginTop: 6, paddingLeft: 16 }}>
                     {s.overrideHistory.map((entry) => (
                       <li key={entry.id}>
